@@ -23,6 +23,8 @@ from uc_intg_yolink.const import OUTLET_TYPES, STATE_ON, STATE_UNAVAILABLE
 
 _LOG = logging.getLogger(__name__)
 
+_RECONNECT_MIN, _RECONNECT_MAX = 10, 900
+
 
 class _Listener(MessageListener):
     """Routes YoLink MQTT pushes into the device state cache."""
@@ -38,7 +40,13 @@ class YoLinkAccount(ExternalClientDevice):
     """One YoLink account."""
 
     def __init__(self, device_config: YoLinkConfig, **kwargs: Any) -> None:
-        super().__init__(device_config, **kwargs)
+        super().__init__(
+            device_config,
+            reconnect_delay=_RECONNECT_MIN,
+            reconnect_max_delay=_RECONNECT_MAX,
+            max_reconnect_attempts=0,
+            **kwargs,
+        )
         self._device_config = device_config
         self._connect_lock: asyncio.Lock = asyncio.Lock()
         self._state: str = STATE_UNAVAILABLE
@@ -90,6 +98,7 @@ class YoLinkAccount(ExternalClientDevice):
         await asyncio.wait_for(self._client.connect(_Listener(self)), timeout=20)
         await self._seed_states()
         self._state = STATE_ON
+        self.push_update()
 
     async def disconnect_client(self) -> None:
         if self._client is not None:
